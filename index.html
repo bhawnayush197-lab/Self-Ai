@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Self AI</title>
+<meta name="claude:search" content="Self AI is a simple Hinglish chat assistant with a centered screen. Type a question, speak it with the mic, or attach a photo to have its text read, and get a short answer.">
+<style>
+:root{color-scheme:light;--bg:#f7faf9;--side:#eaf2f0;--card:#fff;--fg:#14211f;--ac:#0f766e;--on:#fff;--bd:#d3e2df;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1716;--side:#0a100f;--card:#17221f;--fg:#e6f2ef;--ac:#5eead4;--on:#06201c;--bd:#2a3b37}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif;display:flex}
+aside{width:220px;background:var(--side);border-right:1px solid var(--bd);padding:16px;display:flex;flex-direction:column;gap:12px}
+main{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;gap:10px;padding:12px max(12px,calc(50% - 360px))}
+h1{margin:auto 0 0;text-align:center;font-size:32px;color:var(--ac)}
+#log{overflow-y:auto;min-height:0;display:flex;flex-direction:column;gap:14px;margin-bottom:auto;text-align:center}
+main.on h1{display:none}
+main.on #log{flex:1;text-align:left}
+.m{white-space:pre-wrap;overflow-wrap:anywhere}
+.u{align-self:flex-end;max-width:85%;background:var(--side);border:1px solid var(--bd);border-radius:16px;padding:8px 14px;text-align:left}
+form{display:flex;gap:6px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:22px;padding:8px}
+input,button,label{font:inherit;color:var(--fg);background:transparent;border:0;border-radius:14px;padding:8px 10px}
+input[type=text]{flex:1;min-width:0}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+label:focus-within{outline:2px solid var(--ac)}
+#new{background:var(--ac);color:var(--on)}
+#note{text-align:center;font-size:13px;min-height:1em}
+@media(max-width:700px){body{flex-direction:column}aside{width:auto;flex-direction:row;justify-content:space-between;align-items:center;padding:8px 12px;border-right:0;border-bottom:1px solid var(--bd)}main{flex:1;height:auto;min-height:0}}
+</style>
+</head>
+<body>
+<aside><strong>◆ Self AI</strong><button type="button" id="new">+ New chat</button></aside>
+<main>
+<h1>Self AI</h1>
+<div id="log" aria-live="polite"><div class="m">Hello 👋</div></div>
+<form id="f">
+<label aria-label="Photo jodein">📷<input type="file" id="pic" accept="image/*"></label>
+<input type="text" id="q" placeholder="Poochhiye…" aria-label="Aapka sawaal" enterkeyhint="send" autocomplete="off">
+<button type="button" id="mic" aria-label="Bolkar likhein" hidden>🎤</button>
+</form>
+<div id="note" role="status"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let busy=false,history=[];
+function add(t,c=""){if(c==="u")document.querySelector("main").classList.add("on");const d=document.createElement("div");d.className="m "+c;d.textContent=t;$("log").append(d);$("log").scrollTop=$("log").scrollHeight;return d}
+$("pic").onchange=()=>{const f=$("pic").files[0];$("note").textContent=f?"Photo judi: "+f.name+" (Enter dabayein)":""};
+$("new").onclick=()=>{if(!busy)location.reload()};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(SR){const r=new SR();r.lang="hi-IN";$("mic").hidden=false;
+  r.onresult=e=>{$("q").value=($("q").value+" "+e.results[0][0].transcript).trim()};
+  r.onend=()=>{$("note").textContent=""};
+  $("mic").onclick=()=>{try{r.start();$("note").textContent="Sun raha hoon…"}catch{r.stop()}}}
+async function shrink(file){
+  const b=await createImageBitmap(file),k=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement("canvas");
+  c.width=b.width*k;c.height=b.height*k;c.getContext("2d").drawImage(b,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",.85).split(",")[1];
+}
+$("f").onkeydown=e=>{if(e.key==="Enter"&&e.target.id!=="mic"&&!e.isComposing){e.preventDefault();$("f").requestSubmit()}};
+$("f").onsubmit=async e=>{
+  e.preventDefault();
+  const file=$("pic").files[0];
+  const text=$("q").value.trim()||(file?"Is photo mein jo likha hai wo pura padho.":"");
+  if(!text||busy)return;
+  busy=true;$("q").value="";$("pic").value="";$("note").textContent="";
+  add((file?"📷 ":"")+text,"u");
+  const out=add("…");
+  try{
+    const res=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text,history:history.slice(-8),image:file?await shrink(file):null})});
+    const data=await res.json();
+    if(!res.ok)throw new Error(data.error);
+    out.textContent=data.text;
+    history.push({role:"user",text},{role:"model",text:data.text});
+  }catch(err){out.textContent=err.message||"Jawab nahi mila.";$("q").value=text}
+  busy=false;
+};
+</script>
+</body>
+</html>
